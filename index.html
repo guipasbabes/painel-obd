@@ -30,9 +30,16 @@ svg line,.val{transition:transform .25s,stroke-dasharray .25s}
 nav{display:flex;justify-content:center;margin:8px 0}
 nav button.on{background:var(--ink);color:var(--bg)}
 section[hidden]{display:none}
-#car{max-width:230px}
-#car *{stroke:var(--mute);stroke-width:2;fill:none}
-#car .z{fill:currentColor;fill-opacity:.35;stroke:currentColor;color:var(--track)}
+#car{max-width:270px;filter:drop-shadow(0 8px 18px #0005)}
+#car *{stroke:var(--mute);stroke-width:1.2;fill:none}
+#car .body{fill:var(--card);stroke:var(--acc);stroke-width:1.8}
+#car .tyre{fill:#05080b;stroke:var(--mute)}
+#car .tread{stroke:#53616d}
+#car .glass{fill:var(--acc);fill-opacity:.18;stroke:var(--acc)}
+#car .seat{fill:var(--track)}
+#car .lamp{fill:#e8fbff;stroke:var(--acc)}
+#car .tail{fill:#ff3b30;stroke:none}
+#car .z{fill:currentColor;fill-opacity:.45;stroke:currentColor;stroke-width:2;color:var(--mute)}
 #car .z.ok{color:var(--ok)}#car .z.hot{color:var(--hot)}#car .z.cold{color:var(--cold)}
 .r{background:var(--card);border-radius:14px;padding:10px 14px;margin:6px 0;display:flex;justify-content:space-between;gap:10px;text-align:left}
 .r b{font-variant-numeric:tabular-nums}
@@ -49,15 +56,7 @@ progress{width:100%;height:5px;accent-color:var(--acc)}
 <div class="grid" id="grid"></div>
 </section>
 <section id="t1" hidden>
-<svg id="car" viewBox="0 0 120 220" role="img" aria-label="Carro visto de cima">
-<rect x="22" y="6" width="76" height="208" rx="30"/>
-<path d="M32 78Q60 66 88 78L82 100H38ZM38 160H82L88 178Q60 186 32 178Z"/>
-<rect x="10" y="36" width="12" height="34" rx="5"/><rect x="98" y="36" width="12" height="34" rx="5"/>
-<rect x="10" y="154" width="12" height="34" rx="5"/><rect x="98" y="154" width="12" height="34" rx="5"/>
-<rect class="z" id="zm" x="40" y="30" width="40" height="34" rx="6"/>
-<rect class="z" id="zr" x="36" y="14" width="48" height="10" rx="3"/>
-<rect class="z" id="zb" x="72" y="68" width="14" height="9" rx="2"/>
-</svg>
+<svg id="car" viewBox="0 0 160 320" role="img" aria-label="Carro visto de cima"><rect class="tyre" x="15" y="56" width="17" height="42" rx="7"/><path class="tread" d="M18 64h11"/><path class="tread" d="M18 70h11"/><path class="tread" d="M18 76h11"/><path class="tread" d="M18 82h11"/><path class="tread" d="M18 88h11"/><rect class="tyre" x="128" y="56" width="17" height="42" rx="7"/><path class="tread" d="M131 64h11"/><path class="tread" d="M131 70h11"/><path class="tread" d="M131 76h11"/><path class="tread" d="M131 82h11"/><path class="tread" d="M131 88h11"/><rect class="tyre" x="15" y="230" width="17" height="42" rx="7"/><path class="tread" d="M18 238h11"/><path class="tread" d="M18 244h11"/><path class="tread" d="M18 250h11"/><path class="tread" d="M18 256h11"/><path class="tread" d="M18 262h11"/><rect class="tyre" x="128" y="230" width="17" height="42" rx="7"/><path class="tread" d="M131 238h11"/><path class="tread" d="M131 244h11"/><path class="tread" d="M131 250h11"/><path class="tread" d="M131 256h11"/><path class="tread" d="M131 262h11"/><path class="body" d="M80 6C112 6 130 18 135 46C139 66 138 92 136 112C134 150 134 190 137 226C141 258 139 288 128 302C116 314 100 316 80 316C60 316 44 314 32 302C21 288 19 258 23 226C26 190 26 150 24 112C22 92 21 66 25 46C30 18 48 6 80 6Z"/><path class="body" d="M25 118L9 124Q5 134 14 135L26 130ZM135 118L151 124Q155 134 146 135L134 130Z"/><path d="M42 16C38 40 36 70 38 102M118 16C122 40 124 70 122 102"/><path class="lamp" d="M32 34Q38 17 56 12L54 19Q42 23 36 38ZM128 34Q122 17 104 12L106 19Q118 23 124 38Z"/><path class="tail" d="M33 297Q40 307 56 309V303Q44 301 39 293ZM127 297Q120 307 104 309V303Q116 301 121 293Z"/><path class="glass" d="M36 118Q80 99 124 118L114 146Q80 137 46 146ZM46 250Q80 257 114 250L122 275Q80 288 38 275ZM31 132L42 149V205L31 214ZM129 132L118 149V205L129 214Z"/><rect class="seat" x="50" y="162" width="24" height="26" rx="8"/><rect class="seat" x="53" y="186" width="18" height="8" rx="4"/><rect class="seat" x="86" y="162" width="24" height="26" rx="8"/><rect class="seat" x="89" y="186" width="18" height="8" rx="4"/><rect class="seat" x="48" y="212" width="64" height="26" rx="8"/><rect class="seat" x="51" y="236" width="58" height="8" rx="4"/><circle cx="62" cy="152" r="9"/><path d="M53 152h18M62 152v9"/><rect x="76" y="150" width="8" height="52" rx="4"/><rect class="z" id="zr" x="48" y="23" width="64" height="12" rx="3"/><path d="M54 25v8M60 25v8M66 25v8M72 25v8M78 25v8M84 25v8M90 25v8M96 25v8M102 25v8M108 25v8"/><path d="M58 35Q50 48 60 57M102 35Q112 48 101 60"/><rect class="z" id="zm" x="56" y="50" width="48" height="42" rx="8"/><path d="M66 58h28M66 66h28M66 74h28M66 82h28"/><circle cx="80" cy="70" r="5"/><rect class="z" id="zb" x="105" y="82" width="17" height="15" rx="3"/><path d="M109 82v-3M118 82v-3M108 89h4M110 87v4M115 89h4"/><path d="M80 92V150M80 202V290Q80 297 92 298H104V312"/></svg>
 <button id="dtc">Fazer diagnóstico</button>
 <div id="faults"></div>
 <p><small>O OBD normal só vê o motor e as emissões. Travões, pneus e suspensão não são verificados.</small></p>
