@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#090e13">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:#eef1f4;--card:#fff;--track:#dde3e9;--ink:#111b24;--mute:#64727e;--acc:#0077c8;--ok:#14804a;--cold:#1668c4;--hot:#d92d20}
-@media(prefers-color-scheme:dark){:root{--bg:#090e13;--card:#121a22;--track:#24313d;--ink:#f2f6f9;--mute:#8b9aa7;--acc:#32c5ff;--ok:#45d48a;--cold:#6db3ff;--hot:#ff5a4e}}
+:root{color-scheme:light dark;--bg:#eef1f4;--card:#fff;--track:#dde3e9;--ink:#111b24;--mute:#64727e;--acc:#0077c8;--ok:#14804a;--cold:#1668c4;--hot:#d92d20;--warn:#9a7b00;--bad:#c2560c}
+@media(prefers-color-scheme:dark){:root{--bg:#090e13;--card:#121a22;--track:#24313d;--ink:#f2f6f9;--mute:#8b9aa7;--acc:#32c5ff;--ok:#45d48a;--cold:#6db3ff;--hot:#ff5a4e;--warn:#ffd60a;--bad:#ff8c1a}}
 *{box-sizing:border-box}
 body{margin:0 auto;padding:16px;max-width:520px;background:var(--bg);color:var(--ink);font:15px Barlow,system-ui,sans-serif;text-align:center}
 h1{font-size:1rem;font-weight:600;margin:4px 0 12px}
@@ -45,6 +45,8 @@ section[hidden]{display:none}
 .r b{font-variant-numeric:tabular-nums}
 progress{width:100%;height:5px;accent-color:var(--acc)}
 .s{display:block}.s div{display:flex;justify-content:space-between}
+.warn{color:var(--warn)}.bad{color:var(--bad)}
+#car .z.warn{color:var(--warn)}#car .z.bad{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -76,7 +78,7 @@ const P=[
  ['V','Bateria','V',0]
 ];
 // escala de cada manómetro: [mínimo, máximo, início da zona vermelha]
-const R={B:[-1,2,1.5],'05':[40,130,105],'5C':[40,150,120],'0C':[0,7000,6000],'0D':[0,240],'0F':[-20,80,60],'04':[0,100],'11':[0,100],V:[8,16]};
+const R={B:[-1,2,1.5],'05':[40,130,115],'5C':[40,150,135],'0C':[0,7000,6000],'0D':[0,240],'0F':[-20,80,60],'04':[0,100],'11':[0,100],V:[8,16]};
 const arc='M20.3 79.7A42 42 0 1 1 79.7 79.7';
 function gauge(id,n,u){
   const [min,max,red]=R[id];
@@ -89,13 +91,21 @@ function gauge(id,n,u){
   <text x="50" y="68" font-size="8" style="fill:var(--mute)">${u}</text></svg>
   <small>${n}</small>`;
 }
+// 'ok' verde, 'warn' amarelo, 'bad' laranja, 'hot' vermelho
+const step=(v,a,b,c)=>v>c?'hot':v>b?'bad':v>a?'warn':'ok';
+function level(id,v){
+  if(id==='05') return v<70?'cold':step(v,100,105,115);
+  if(id==='5C') return v<70?'cold':step(v,115,125,135);
+  if(id==='V') return v<12||v>15.5?'hot':v<12.6||v>15.1?'bad':v<13.2||v>14.8?'warn':'ok';
+}
 function needle(id,v){
   const [min,max]=R[id];
   const f=Math.min(1,Math.max(0,((v??min)-min)/(max-min)));
   const red=R[id][2],a=$('a'+id);
   a.style.strokeDasharray=`${f*100} 200`;
   a.style.opacity=f?1:0;
-  a.style.stroke=red!=null&&v>=red?'var(--hot)':'var(--acc)';
+  const lv=v==null?null:level(id,v);
+  a.style.stroke=lv?`var(--${lv})`:red!=null&&v>=red?'var(--hot)':'var(--acc)';
   $('n'+id).style.transform=`rotate(${f*270-135}deg)`;
 }
 $('turbo').innerHTML=gauge('B','Pressão do turbo','bar')+'<br><small>Máximo: <span id="peak">–</span></small>';
@@ -153,9 +163,10 @@ async function pid(code,n){
 function show(id,v){
   $('v'+id).textContent=v??'n/d';
   needle(id,v);
-  if(id==='05'||id==='5C'){
-    let [c,t]=v==null?['','Não disponível']:v<70?['cold','Ainda frio']:v>(id==='05'?105:120)?['hot','MUITO QUENTE']:['ok','Normal'];
-    $('s'+id).textContent=t;$('s'+id).className=c;$('v'+id).setAttribute('class',c);
+  if(id==='05'||id==='5C'||id==='V'){
+    const c=v==null?'':level(id,v);
+    $('s'+id).textContent=v==null?'Não disponível':{cold:'Ainda frio',ok:'Normal',warn:'Atenção',bad:'Mau',hot:'CRÍTICO'}[c];
+    $('s'+id).className=c;$('v'+id).setAttribute('class',c);
   }
 }
 function showBoost(map){
@@ -245,13 +256,14 @@ async function faults(){
     try{v=parseFloat(await send('ATRV'))||null}catch{v=null}
   }
   if(codes===null) row('zm','Avarias no motor','','Não deu para ler');
-  else row('zm','Avarias no motor',codes.length?'hot':'ok',codes.length?codes.join(', '):'Nenhuma guardada');
+  else row('zm','Avarias no motor',!codes.length?'ok':codes.some(c=>c.startsWith('P03'))?'hot':codes.length>1?'bad':'warn',codes.length?codes.join(', '):'Nenhuma guardada');
   const t=w&&w[0]-40;
+  const name={cold:'a aquecer',ok:'normal',warn:'atenção',bad:'mau',hot:'CRÍTICO'};
   if(t==null) row('zr','Temperatura','','Sem dados');
-  else row('zr','Temperatura',t>105?'hot':t<70?'cold':'ok',t+' °C'+(t>105?', muito quente':t<70?', a aquecer':', normal'));
+  else{const c=level('05',t);row('zr','Temperatura',c,t+' °C, '+name[c])}
   if(v==null) row('zb','Bateria / alternador','','Sem dados');
-  else{const good=v>=13.2&&v<=14.8;row('zb','Bateria / alternador',good?'ok':'hot',v+' V'+(good?', normal':', verificar com motor ligado'))}
-  if(trim){const c=trim[0]/1.28-100;row(null,'Mistura de combustível',Math.abs(c)>10?'hot':'ok',Math.abs(c)>10?'Fora do normal':'Normal')}
+  else{const c=level('V',v);row('zb','Bateria / alternador',c,v+' V, '+name[c])}
+  if(trim){const d=Math.abs(trim[0]/1.28-100),c=step(d,10,15,25);row(null,'Mistura de combustível',c,name[c])}
   $('dtc').disabled=false;
 }
 function demo(){
