@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel OBD</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#090e13">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:#eef1f4;--card:#fff;--track:#dde3e9;--ink:#111b24;--mute:#64727e;--acc:#0077c8;--ok:#14804a;--cold:#1668c4;--hot:#d92d20}
+@media(prefers-color-scheme:dark){:root{--bg:#090e13;--card:#121a22;--track:#24313d;--ink:#f2f6f9;--mute:#8b9aa7;--acc:#32c5ff;--ok:#45d48a;--cold:#6db3ff;--hot:#ff5a4e}}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:16px;max-width:520px;background:var(--bg);color:var(--ink);font:15px Barlow,system-ui,sans-serif;text-align:center}
+h1{font-size:1rem;font-weight:600;margin:4px 0 12px}
+button{font:600 .95rem Barlow,system-ui,sans-serif;padding:11px 16px;border:0;border-radius:99px;background:var(--card);color:var(--ink);margin:3px}
+#bt{background:var(--acc);color:var(--bg)}
+#msg,small,#faults{color:var(--mute)}
+.boost,.g{background:var(--card);border-radius:20px;padding:12px}
+.boost{margin-bottom:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+svg{display:block;width:100%;max-width:320px;margin:auto;font-variant-numeric:tabular-nums}
+svg path{fill:none;stroke-width:5;stroke-linecap:round}
+svg text{fill:currentColor;text-anchor:middle}
+svg line{stroke:var(--ink);stroke-width:2.5;stroke-linecap:round}
+svg line,.val{transition:transform .25s,stroke-dasharray .25s}
+@media(prefers-reduced-motion:reduce){svg line,.val{transition:none}}
+.ok{color:var(--ok)}.cold{color:var(--cold)}.hot{color:var(--hot)}
+nav{display:flex;justify-content:center;margin:8px 0}
+nav button.on{background:var(--ink);color:var(--bg)}
+section[hidden]{display:none}
+#car{max-width:230px}
+#car *{stroke:var(--mute);stroke-width:2;fill:none}
+#car .z{fill:currentColor;fill-opacity:.35;stroke:currentColor;color:var(--track)}
+#car .z.ok{color:var(--ok)}#car .z.hot{color:var(--hot)}#car .z.cold{color:var(--cold)}
+.r{background:var(--card);border-radius:14px;padding:10px 14px;margin:6px 0;display:flex;justify-content:space-between;gap:10px;text-align:left}
+.r b{font-variant-numeric:tabular-nums}
+progress{width:100%;height:5px;accent-color:var(--acc)}
+.s{display:block}.s div{display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<h1>Painel OBD</h1>
+<button id="bt">Ligar ao leitor</button><button id="demo">Ver demonstração</button><p id="msg">Mete o leitor na ficha OBD, liga a ignição e carrega em “Ligar ao leitor”.</p>
+<nav><button class="on" data-t="t0">Painel</button><button data-t="t1">Diagnóstico</button><button data-t="t2">Sensores</button></nav>
+<section id="t0">
+<div class="boost" id="turbo"></div>
+<div class="grid" id="grid"></div>
+</section>
+<section id="t1" hidden>
+<svg id="car" viewBox="0 0 120 220" role="img" aria-label="Carro visto de cima">
+<rect x="22" y="6" width="76" height="208" rx="30"/>
+<path d="M32 78Q60 66 88 78L82 100H38ZM38 160H82L88 178Q60 186 32 178Z"/>
+<rect x="10" y="36" width="12" height="34" rx="5"/><rect x="98" y="36" width="12" height="34" rx="5"/>
+<rect x="10" y="154" width="12" height="34" rx="5"/><rect x="98" y="154" width="12" height="34" rx="5"/>
+<rect class="z" id="zm" x="40" y="30" width="40" height="34" rx="6"/>
+<rect class="z" id="zr" x="36" y="14" width="48" height="10" rx="3"/>
+<rect class="z" id="zb" x="72" y="68" width="14" height="9" rx="2"/>
+</svg>
+<button id="dtc">Fazer diagnóstico</button>
+<div id="faults"></div>
+<p><small>O OBD normal só vê o motor e as emissões. Travões, pneus e suspensão não são verificados.</small></p>
+</section>
+<section id="t2" hidden><div id="list"></div></section>
+<script>
+const $=id=>document.getElementById(id);
+// [pid, nome, unidade, nº de bytes, fórmula]
+const P=[
+ ['05','Água do motor','°C',1,a=>a-40],
+ ['5C','Óleo','°C',1,a=>a-40],
+ ['0C','Rotações','rpm',2,(a,b)=>Math.round((a*256+b)/4)],
+ ['0D','Velocidade','km/h',1,a=>a],
+ ['0F','Ar de admissão','°C',1,a=>a-40],
+ ['04','Carga do motor','%',1,a=>Math.round(a*100/255)],
+ ['11','Borboleta','%',1,a=>Math.round(a*100/255)],
+ ['V','Bateria','V',0]
+];
+// escala de cada manómetro: [mínimo, máximo, início da zona vermelha]
+const R={B:[-1,2,1.5],'05':[40,130,105],'5C':[40,150,120],'0C':[0,7000,6000],'0D':[0,240],'0F':[-20,80,60],'04':[0,100],'11':[0,100],V:[8,16]};
+const arc='M20.3 79.7A42 42 0 1 1 79.7 79.7';
+function gauge(id,n,u){
+  const [min,max,red]=R[id];
+  const zone=red==null?'':`<path d="${arc}" pathLength="100" stroke="var(--hot)" stroke-dasharray="0 ${(red-min)/(max-min)*100} 100"/>`;
+  return `<svg viewBox="0 0 100 92" role="img" aria-label="${n}">
+  <path d="${arc}" style="stroke:var(--track)"/>
+  <path class="val" id="a${id}" d="${arc}" pathLength="100" style="stroke:var(--acc);stroke-dasharray:0 200;opacity:0"/>
+  <line id="n${id}" x1="50" y1="13" x2="50" y2="23" style="transform-origin:50px 50px;transform:rotate(-135deg)"/>
+  <text id="v${id}" x="50" y="56" font-size="20" font-weight="700">–</text>
+  <text x="50" y="68" font-size="8" style="fill:var(--mute)">${u}</text></svg>
+  <small>${n}</small>`;
+}
+function needle(id,v){
+  const [min,max]=R[id];
+  const f=Math.min(1,Math.max(0,((v??min)-min)/(max-min)));
+  const red=R[id][2],a=$('a'+id);
+  a.style.strokeDasharray=`${f*100} 200`;
+  a.style.opacity=f?1:0;
+  a.style.stroke=red!=null&&v>=red?'var(--hot)':'var(--acc)';
+  $('n'+id).style.transform=`rotate(${f*270-135}deg)`;
+}
+$('turbo').innerHTML=gauge('B','Pressão do turbo','bar')+'<br><small>Máximo: <span id="peak">–</span></small>';
+for(const [id,n,u] of P) $('grid').insertAdjacentHTML('beforeend',`<div class="g">${gauge(id,n,u)}<br><small id="s${id}"></small></div>`);
+
+// [pid, nome, unidade, bytes, fórmula, mínimo, máximo]
+const S=[
+ ['2F','Nível de combustível','%',1,a=>Math.round(a*100/255),0,100],
+ ['5E','Consumo','L/h',2,(a,b)=>+((a*256+b)/20).toFixed(1),0,40],
+ ['0A','Pressão de combustível','kPa',1,a=>a*3,0,765],
+ ['23','Pressão na rampa','bar',2,(a,b)=>(a*256+b)/10,0,2000],
+ ['06','Correção curta de mistura','%',1,a=>+(a/1.28-100).toFixed(1),-25,25],
+ ['07','Correção longa de mistura','%',1,a=>+(a/1.28-100).toFixed(1),-25,25],
+ ['44','Lambda pedido','λ',2,(a,b)=>+((a*256+b)/32768).toFixed(2),0,2]
+];
+for(const [id,n,u,,,min,max] of S) $('list').insertAdjacentHTML('beforeend',`<div class="r s"><div><span>${n}</span><b><span id="x${id}">–</span> ${u}</b></div><progress id="p${id}" max="${max-min}" value="0"></progress></div>`);
+function sensor(i,v){
+  const [id,,,,,min]=S[i];
+  $('x'+id).textContent=v??'n/d';$('p'+id).value=v==null?0:v-min;
+}
+let tab='t0',isDemo=false;
+for(const b of document.querySelectorAll('nav button')) b.onclick=()=>{
+  tab=b.dataset.t;
+  for(const o of document.querySelectorAll('nav button')){o.classList.toggle('on',o===b);$(o.dataset.t).hidden=o!==b}
+};
+let tx,buf='',done=null,run=0,baro=101,peak=0,can=true,queue=Promise.resolve();
+const say=t=>$('msg').textContent=t;
+
+function send(cmd,ms=4000){
+  const p=queue.then(async()=>{
+    buf='';
+    const reply=new Promise((res,rej)=>{
+      const t=setTimeout(()=>{done=null;rej(new Error('o leitor não respondeu'))},ms);
+      done=r=>{clearTimeout(t);res(r)};
+    });
+    const data=new TextEncoder().encode(cmd+'\r');
+    if(tx.properties.writeWithoutResponse) await tx.writeValueWithoutResponse(data);
+    else await tx.writeValue(data);
+    return reply;
+  });
+  queue=p.catch(()=>{});
+  return p;
+}
+function onData(e){
+  buf+=new TextDecoder().decode(e.target.value);
+  if(buf.includes('>')&&done){const d=done;done=null;d(buf.replace('>',''))}
+}
+async function pid(code,n){
+  const r=(await send('01'+code)).replace(/ /g,'');
+  const line=r.split(/[\r\n]+/).find(l=>l.startsWith('41'+code));
+  if(!line) return null;
+  const bytes=(line.slice(4,4+n*2).match(/../g)||[]).map(h=>parseInt(h,16));
+  return bytes.length===n?bytes:null;
+}
+function show(id,v){
+  $('v'+id).textContent=v??'n/d';
+  needle(id,v);
+  if(id==='05'||id==='5C'){
+    let [c,t]=v==null?['','Não disponível']:v<70?['cold','Ainda frio']:v>(id==='05'?105:120)?['hot','MUITO QUENTE']:['ok','Normal'];
+    $('s'+id).textContent=t;$('s'+id).className=c;$('v'+id).setAttribute('class',c);
+  }
+}
+function showBoost(map){
+  if(map==null){$('vB').textContent='n/d';needle('B');return}
+  const bar=(map-baro)/100;
+  peak=Math.max(peak,bar);
+  $('vB').textContent=bar.toFixed(2);
+  needle('B',bar);
+  $('peak').textContent=peak.toFixed(2)+' bar';
+}
+async function loop(me){
+  let i=0;
+  try{
+    let k=0;
+    while(me===run){
+      if(tab==='t2'){
+        const j=k++%S.length,[code,,,n,f]=S[j],b=await pid(code,n);
+        sensor(j,b&&f(...b));continue;
+      }
+      const m=await pid('0B',1);showBoost(m&&m[0]);
+      // um valor lento por cada leitura do turbo, para o turbo atualizar depressa
+      const [code,,,n,f]=P[i++%P.length];
+      if(code==='V') show('V',parseFloat(await send('ATRV'))||null);
+      else{const b=await pid(code,n);show(code,b&&f(...b))}
+    }
+  }catch(e){if(me===run)say('Ligação perdida: '+e.message)}
+}
+async function connect(){
+  if(!navigator.bluetooth) return say('Este navegador não tem Bluetooth Web. Usa o Chrome num Android, com a página em https.');
+  run++;isDemo=false;$('faults').textContent='';
+  for(const z of ['zm','zr','zb']) $(z).setAttribute('class','z');
+  try{
+    const services=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:services});
+    say('A ligar…');
+    dev.ongattserverdisconnected=()=>{run++;say('Leitor desligado. Carrega outra vez em “Ligar ao leitor”.')};
+    const server=await dev.gatt.connect();
+    let rx;tx=null;
+    for(const s of await server.getPrimaryServices()){
+      const cs=await s.getCharacteristics();
+      const r=cs.find(c=>c.properties.notify||c.properties.indicate);
+      const w=cs.find(c=>c.properties.write||c.properties.writeWithoutResponse);
+      if(r&&w){rx=r;tx=w;break}
+    }
+    if(!tx) throw new Error('este leitor não é compatível');
+    await rx.startNotifications();
+    rx.addEventListener('characteristicvaluechanged',onData);
+    queue=Promise.resolve();
+    for(const c of ['ATZ','ATE0','ATL0','ATH0','ATSP0']) await send(c);
+    const first=await send('0100',15000);
+    if(!first.replace(/ /g,'').includes('4100')) throw new Error('o carro não respondeu. A ignição está ligada?');
+    can=/^A?[6-9A-C]/.test((await send('ATDPN')).trim());
+    const b=await pid('33',1);baro=b?b[0]:101;
+    peak=0;say('Ligado.');
+    loop(++run);
+  }catch(e){say('Não deu para ligar: '+e.message)}
+}
+async function readCodes(){
+    const raw=(await send('03',10000)).replace(/ /g,'');
+    let lines=raw.split(/[\r\n]+/).filter(Boolean);
+    if(lines.some(l=>l.includes(':'))) lines=[lines.filter(l=>l.includes(':')).map(l=>l.split(':')[1]).join('')];
+    if(!lines.some(l=>l.startsWith('43'))&&!raw.includes('NODATA')) throw new Error('resposta inesperada');
+    const codes=new Set();
+    for(const l of lines.filter(l=>l.startsWith('43'))){
+      let hex=l.slice(can?4:2);
+      if(can) hex=hex.slice(0,parseInt(l.slice(2,4),16)*4);
+      for(const c of hex.match(/.{4}/g)||[]) if(c!=='0000'){
+        const d=parseInt(c[0],16);
+        codes.add('PCBU'[d>>2]+(d&3)+c.slice(1));
+      }
+    }
+  return [...codes];
+}
+function row(zone,name,state,text){
+  if(zone) $(zone).setAttribute('class','z '+state);
+  $('faults').insertAdjacentHTML('beforeend',`<div class="r"><span>${name}</span><b class="${state}">${text}</b></div>`);
+}
+async function read(code,n){try{return await pid(code,n)}catch{return null}}
+async function faults(){
+  if(!isDemo&&!tx) return say('Liga primeiro ao leitor.');
+  $('dtc').disabled=true;$('faults').textContent='';
+  let codes=null,w=[92],v=14.1,trim=[131];
+  if(isDemo) codes=[];
+  else{
+    try{codes=await readCodes()}catch{}
+    w=await read('05',1);trim=await read('07',1);
+    try{v=parseFloat(await send('ATRV'))||null}catch{v=null}
+  }
+  if(codes===null) row('zm','Avarias no motor','','Não deu para ler');
+  else row('zm','Avarias no motor',codes.length?'hot':'ok',codes.length?codes.join(', '):'Nenhuma guardada');
+  const t=w&&w[0]-40;
+  if(t==null) row('zr','Temperatura','','Sem dados');
+  else row('zr','Temperatura',t>105?'hot':t<70?'cold':'ok',t+' °C'+(t>105?', muito quente':t<70?', a aquecer':', normal'));
+  if(v==null) row('zb','Bateria / alternador','','Sem dados');
+  else{const good=v>=13.2&&v<=14.8;row('zb','Bateria / alternador',good?'ok':'hot',v+' V'+(good?', normal':', verificar com motor ligado'))}
+  if(trim){const c=trim[0]/1.28-100;row(null,'Mistura de combustível',Math.abs(c)>10?'hot':'ok',Math.abs(c)>10?'Fora do normal':'Normal')}
+  $('dtc').disabled=false;
+}
+function demo(){
+  const me=++run;isDemo=true;baro=101;peak=0;say('Demonstração com valores inventados.');
+  let t=0;
+  (function tick(){
+    if(me!==run)return;
+    t++;const s=Math.max(0,Math.sin(t/8));
+    showBoost(70+s*160);
+    [Math.min(92,40+t),Math.min(98,30+t),Math.round(900+s*3000),Math.round(s*110),31,Math.round(15+s*75),Math.round(12+s*70),14.1].forEach((v,i)=>show(P[i][0],v));
+    [64,+(2+s*11).toFixed(1),381,126,1.4,2.3,1].forEach((v,i)=>sensor(i,v));
+    setTimeout(tick,300);
+  })();
+}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+$('bt').onclick=connect;$('demo').onclick=demo;$('dtc').onclick=faults;
+</script>
+</body>
+</html>
